@@ -1,5 +1,4 @@
-
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import "./App.css";
 
 function App() {
@@ -9,52 +8,37 @@ function App() {
   const [golesLocal, setGolesLocal] = useState("");
   const [golesVisitante, setGolesVisitante] = useState("");
   const [partidos, setPartidos] = useState([]);
+  const [equipos, setEquipos] = useState([]);
   const [filtroEquipo, setFiltroEquipo] = useState("");
 
-  const equipos = [
-    {
-      nombre: "Barcelona",
-      id: 1,
-      ciudad: "Barcelona",
-      estadio: "Camp Nou",
-      escudo: "https://thumb.wikimedia.org/wikipedia/en/thumb/4/47/FC_Barcelona_%28crest%29.svg/500px-FC_Barcelona_%28crest%29.svg.png?utm_source=en.wikipedia.org&utm_campaign=index&utm_content=thumbnail"
-    },
-    {
-      nombre: "Real Madrid",
-      id: 2,
-      ciudad: "Madrid",
-      estadio: "Santiago Bernabéu",
-      escudo: "https://thumb.wikimedia.org/wikipedia/sco/thumb/5/56/Real_Madrid_CF.svg/500px-Real_Madrid_CF.svg.png?utm_source=sco.wikipedia.org&utm_campaign=index&utm_content=thumbnail"
-    },
-    {
-      nombre: "Atlético de Madrid",
-      id: 3,
-      ciudad: "Madrid",
-      estadio: "Riyadh Air Metropolitano",
-      escudo: "https://upload.wikimedia.org/wikipedia/an/f/f4/Atletico_Madrid_2017_logo.svg?utm_source=an.wikipedia.org&utm_campaign=index&utm_content=original"
-    },
-    {
-      nombre: "Manchester City",
-      id: 4,
-      ciudad: "Manchester",
-      estadio: "Etihad Stadium",
-      escudo: "https://thumb.wikimedia.org/wikipedia/sco/thumb/e/eb/Manchester_City_FC_badge.svg/3840px-Manchester_City_FC_badge.svg.png?utm_source=sco.wikipedia.org&utm_campaign=index&utm_content=thumbnail"
-    },
-    {
-      nombre: "Arsenal",
-      id: 5,
-      ciudad: "Londres",
-      estadio: "Emirates Stadium",
-      escudo: "https://upload.wikimedia.org/wikipedia/hif/8/82/Arsenal_FC.png?utm_source=hif.wikipedia.org&utm_campaign=index&utm_content=original"
-    },
-    {
-      nombre: "Bayern Munich",
-      id: 6,
-      ciudad: "Munich",
-      estadio: "Allianz Arena",
-      escudo: "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/FC_Bayern_M%C3%BCnchen_logo_%282017%29.svg/1280px-FC_Bayern_M%C3%BCnchen_logo_%282017%29.svg.png?utm_source=es.wikipedia.org&utm_campaign=index&utm_content=thumbnail"
-    }
-  ];
+  useEffect(() => {
+    const cargarDatos = async () => {
+      try {
+        const respuestaPartidos = await fetch(
+          "http://localhost:3000/api/partidos"
+        );
+
+        const respuestaEquipos = await fetch(
+          "http://localhost:3000/api/equipos"
+        );
+
+        if (!respuestaPartidos.ok || !respuestaEquipos.ok) {
+          throw new Error("Error al cargar los datos");
+        }
+
+        const datosPartidos = await respuestaPartidos.json();
+        const datosEquipos = await respuestaEquipos.json();
+
+        setPartidos(datosPartidos);
+        setEquipos(datosEquipos);
+
+      } catch (error) {
+        console.error("Error al cargar los datos:", error);
+      }
+    };
+
+    cargarDatos();
+  }, []);
 
   const equiposFiltrados = equipos.filter((equipo) =>
     equipo.nombre.toLowerCase().includes(busqueda.toLowerCase())
@@ -66,7 +50,7 @@ function App() {
     partido.equipoVisitante === Number(filtroEquipo)
   );
 
-  const registrarPartido = () => {
+  const registrarPartido = async () => {
     if (
       equipoSeleccionado === null ||
       equipoVisitanteSeleccionado === null
@@ -93,27 +77,72 @@ function App() {
     }
 
     const nuevoPartido = {
-      id: Date.now(),
       equipoLocal: Number(equipoSeleccionado),
       equipoVisitante: Number(equipoVisitanteSeleccionado),
       golesLocal: Number(golesLocal),
       golesVisitante: Number(golesVisitante)
     };
 
-    setPartidos([...partidos, nuevoPartido]);
-    setEquipoSeleccionado(null);
-    setEquipoVisitanteSeleccionado(null);
-    setGolesLocal("");
-    setGolesVisitante("");
+    try {
+      const respuesta = await fetch("http://localhost:3000/api/partidos", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(nuevoPartido)
+      });
 
-    alert("¡Partido registrado correctamente!");
+      const datos = await respuesta.json();
+
+      if (!respuesta.ok) {
+        throw new Error(datos.mensaje || "Error al registrar el partido");
+      }
+
+      setPartidos((partidosActuales) => [
+        ...partidosActuales,
+        datos.partido
+      ]);
+
+      setEquipoSeleccionado(null);
+      setEquipoVisitanteSeleccionado(null);
+      setGolesLocal("");
+      setGolesVisitante("");
+
+      alert("¡Partido registrado correctamente!");
+
+    } catch (error) {
+      console.error("Error:", error);
+      alert("No se pudo registrar el partido");
+    }
   };
 
-  const eliminarPartido = (id) => {
-    setPartidos(partidos.filter((partido) => partido.id !== id));
+  const eliminarPartido = async (id) => {
+    try {
+      const respuesta = await fetch(
+        `http://localhost:3000/api/partidos/${id}`,
+        {
+          method: "DELETE"
+        }
+      );
+
+      const datos = await respuesta.json();
+
+      if (!respuesta.ok) {
+        throw new Error(datos.mensaje || "Error al eliminar el partido");
+      }
+
+      setPartidos((partidosActuales) =>
+        partidosActuales.filter((partido) => partido.id !== id)
+      );
+
+      alert("Partido eliminado correctamente");
+
+    } catch (error) {
+      console.error("Error:", error);
+      alert("No se pudo eliminar el partido");
+    }
   };
 
-  // Calcular las estadísticas de cada equipo
   const tablaPosiciones = equipos
     .map((equipo) => {
       const estadisticas = {
@@ -322,6 +351,10 @@ function App() {
                 const visitante = equipos.find(
                   (equipo) => equipo.id === partido.equipoVisitante
                 );
+
+                if (!local || !visitante) {
+                  return null;
+                }
 
                 return (
                   <article
